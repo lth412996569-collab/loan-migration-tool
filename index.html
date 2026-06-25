@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>贷款迁徙率举证工具 v2</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+:root {
+  --primary: #1a56db; --primary-light: #e8f0fe; --danger: #dc2626; --warning: #f59e0b;
+  --success: #10b981; --bg: #f8fafc; --card: #ffffff; --text: #1e293b;
+  --text-secondary: #64748b; --border: #e2e8f0; --radius: 8px;
+  --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+.header { background:var(--primary); color:#fff; padding:18px 0; text-align:center; box-shadow:0 2px 8px rgba(26,86,219,.2); }
+.header h1 { font-size:22px; font-weight:600; letter-spacing:1px; }
+.header p { font-size:13px; opacity:.85; margin-top:2px; }
+.container { max-width:1300px; margin:0 auto; padding:20px 16px; }
+
+/* Steps */
+.steps { display:flex; gap:0; margin-bottom:24px; padding:0; list-style:none; justify-content:center; }
+.steps li { flex:1; max-width:160px; text-align:center; position:relative; padding:8px 4px; font-size:12px; color:var(--text-secondary); border-bottom:3px solid var(--border); cursor:default; transition:all .3s; }
+.steps li::before { content:attr(data-n); display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:50%; background:var(--border); color:var(--text-secondary); margin-bottom:3px; font-weight:700; font-size:12px; transition:all .3s; }
+.steps li.active { color:var(--primary); border-color:var(--primary); }
+.steps li.active::before { background:var(--primary); color:#fff; }
+.steps li.done { color:var(--success); border-color:var(--success); }
+.steps li.done::before { background:var(--success); color:#fff; content:"✓"; }
+
+/* Card */
+.card { background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:20px; margin-bottom:16px; }
+.card-title { font-size:15px; font-weight:600; margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+.card-title .icon { font-size:18px; }
+.card-subtitle { font-size:13px; color:var(--text-secondary); margin-bottom:12px; }
+
+/* Upload */
+.upload-zone { border:2px dashed var(--border); border-radius:var(--radius); padding:32px; text-align:center; cursor:pointer; transition:all .2s; background:var(--bg); }
+.upload-zone:hover, .upload-zone.dragover { border-color:var(--primary); background:var(--primary-light); }
+.upload-zone .icon { font-size:38px; margin-bottom:10px; }
+.upload-zone p { color:var(--text-secondary); font-size:14px; }
+.upload-zone .hint { font-size:11px; color:var(--text-secondary); margin-top:4px; }
+input[type="file"] { display:none; }
+
+/* Buttons */
+.btn { display:inline-flex; align-items:center; gap:5px; padding:7px 18px; border:none; border-radius:6px; font-size:13px; font-weight:500; cursor:pointer; transition:all .2s; white-space:nowrap; }
+.btn-primary { background:var(--primary); color:#fff; } .btn-primary:hover { background:#1649c4; }
+.btn-outline { background:#fff; color:var(--primary); border:1px solid var(--primary); } .btn-outline:hover { background:var(--primary-light); }
+.btn-success { background:var(--success); color:#fff; } .btn-success:hover { background:#059669; }
+.btn-sm { padding:4px 10px; font-size:11px; }
+.btn-group { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+
+/* Tables */
+table { width:100%; border-collapse:collapse; font-size:12px; }
+th, td { padding:6px 10px; text-align:left; border-bottom:1px solid var(--border); }
+th { background:var(--bg); font-weight:600; color:var(--text-secondary); font-size:11px; white-space:nowrap; }
+tr:hover td { background:#f1f5f9; }
+
+/* Matrix tables */
+.matrix-wrap { display:flex; gap:16px; overflow-x:auto; }
+.matrix-panel { flex:1; min-width:480px; }
+.matrix-panel h4 { font-size:13px; font-weight:600; margin-bottom:6px; color:var(--text-secondary); }
+.matrix-table { width:100%; border-collapse:collapse; font-size:12px; }
+.matrix-table th, .matrix-table td { padding:7px 9px; text-align:center; border:1px solid var(--border); font-weight:500; }
+.matrix-table thead th { background:var(--primary); color:#fff; font-weight:600; font-size:11px; }
+.matrix-table tbody th { background:var(--bg); color:var(--text); font-weight:600; text-align:left; }
+.matrix-table .rev { background:#f1f5f9; color:#94a3b8; font-style:italic; }
+.matrix-table .exit-col { background:#fef2f2; }
+.matrix-table .rate-low { background:#d1fae5; color:#065f46; }
+.matrix-table .rate-mid { background:#fef3c7; color:#92400e; }
+.matrix-table .rate-high { background:#fee2e2; color:#991b1b; }
+.matrix-table .rate-na { background:#f1f5f9; color:#94a3b8; }
+.matrix-table .total-col { background:var(--bg); font-weight:700; }
+
+/* Metrics */
+.metrics-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; margin-bottom:12px; }
+.metric-item { background:var(--bg); border-radius:6px; padding:12px; border-left:3px solid var(--primary); }
+.metric-item.warn { border-left-color:var(--warning); }
+.metric-item.danger { border-left-color:var(--danger); }
+.metric-item .metric-name { font-size:11px; color:var(--text-secondary); }
+.metric-item .metric-val { font-size:20px; font-weight:700; color:var(--text); margin:2px 0; }
+.metric-item .metric-annual { font-size:11px; color:var(--text-secondary); }
+.metric-item .metric-formula { font-size:10px; color:var(--text-secondary); margin-top:2px; }
+
+/* Trend chart */
+.trend-chart { width:100%; height:280px; position:relative; }
+.trend-legend { display:flex; gap:12px; flex-wrap:wrap; margin-top:8px; font-size:11px; }
+.trend-legend span { display:flex; align-items:center; gap:4px; }
+.trend-legend .dot { width:8px; height:8px; border-radius:50%; display:inline-block; }
+
+/* Collapse */
+.collapse-header { display:flex; align-items:center; gap:8px; cursor:pointer; padding:8px 0; border-bottom:1px solid var(--border); font-weight:600; font-size:13px; user-select:none; }
+.collapse-header .arrow { transition:transform .2s; font-size:11px; }
+.collapse-header.open .arrow { transform:rotate(90deg); }
+.collapse-body { display:none; padding:10px 0; }
+.collapse-body.open { display:block; }
+
+/* Info / warn boxes */
+.info-box { background:var(--primary-light); border-radius:6px; padding:10px 14px; font-size:12px; color:var(--primary); margin-bottom:10px; }
+.warn-box { background:#fef3c7; border-radius:6px; padding:10px 14px; font-size:12px; color:#92400e; margin-bottom:10px; }
+
+/* Stats */
+.stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:12px; }
+.stat-item { background:var(--bg); border-radius:6px; padding:12px; text-align:center; }
+.stat-item .num { font-size:22px; font-weight:700; color:var(--primary); }
+.stat-item .label { font-size:11px; color:var(--text-secondary); margin-top:1px; }
+
+/* Mapping */
+.mapping-row { display:flex; gap:8px; align-items:center; padding:4px 0; }
+.mapping-row label { width:110px; font-size:12px; font-weight:500; color:var(--text-secondary); text-align:right; flex-shrink:0; }
+.mapping-row select { flex:1; padding:5px 8px; border:1px solid var(--border); border-radius:4px; font-size:12px; background:#fff; }
+.mapping-row .auto { font-size:10px; color:var(--success); margin-left:2px; }
+
+/* Section visibility */
+.section { display:none; }
+.section.visible { display:block; }
+
+@media (max-width:768px) {
+  .matrix-wrap { flex-direction:column; }
+  .matrix-panel { min-width:unset; overflow-x:auto; }
+  .metrics-grid { grid-template-columns:repeat(2,1fr); }
+}
+@media print {
+  .header,.steps,.btn,.upload-zone,.collapse-header { display:none; }
+  .card { box-shadow:none; border:1px solid #ccc; page-break-inside:avoid; }
+  body { background:#fff; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>贷款迁徙率举证工具</h1>
+  <p>风险分类五级矩阵 · 关键迁徙指标 · 年化折算 · 多期趋势 | 符合 IFRS 9 / CAS 22 ECL 减值测算要求</p>
+</div>
+
+<div class="container">
+
+  <ul class="steps" id="steps">
+    <li data-n="1" class="active">上传台账</li>
+    <li data-n="2">预览确认</li>
+    <li data-n="3">迁徙率矩阵</li>
+  </ul>
+
+  <!-- ====== STEP 1 ====== -->
+  <div class="section visible" id="sec-upload">
+    <div class="card">
+      <div class="card-title"><span class="icon">📁</span> 上传贷款台账 Excel</div>
+      <div class="info-box">
+        <strong>数据列要求（二选一即可，灰色为可选）：</strong><br>
+      <strong>A. 五级分类模式：</strong>月份、合同编号、期初余额、<em>期末余额</em>、期初五级分类、期末五级分类、期末状态<br>
+      <strong>B. 逾期天数模式：</strong>月份、合同编号、期初余额、<em>期末余额</em>、期初逾期天数、期末逾期天数、期末状态<br>
+      <em>期末余额用于期末加权迁徙率矩阵，不填则默认等于期初余额。期末状态填入「结清/核销/转出」则计入退出列。</em>
+      </div>
+      <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+        <div class="icon">⬆️</div>
+        <p><strong>点击选择 Excel 文件</strong>，或拖拽到此处</p>
+        <p class="hint">.xlsx / .xls</p>
+      </div>
+      <input type="file" id="fileInput" accept=".xlsx,.xls" onchange="handleFileSelect(event)">
+      <div class="btn-group">
+        <button class="btn btn-outline btn-sm" onclick="downloadTemplate()">📥 下载模板</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== STEP 2 ====== -->
+  <div class="section" id="sec-preview">
+    <div class="card">
+      <div class="card-title"><span class="icon">🔍</span> 数据预览与列映射</div>
+      <div class="stats-grid" id="previewStats"></div>
+      <div class="collapse-header" onclick="toggleCollapse(this)"><span class="arrow">▶</span> 列映射设置（自动识别）</div>
+      <div class="collapse-body" id="mappingBody"><div id="mappingRows"></div></div>
+      <div style="margin-top:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong style="font-size:13px;">数据预览（前50行）</strong>
+          <span style="font-size:11px;color:var(--text-secondary);" id="previewCount"></span>
+        </div>
+        <div style="overflow-x:auto;max-height:300px;overflow-y:auto;"><table id="previewTable"><thead><tr></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="btn-group">
+        <button class="btn btn-outline" onclick="goToStep(1)">← 重新上传</button>
+        <button class="btn btn-primary" onclick="calculateAndShow()">开始计算 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====== STEP 3 ====== -->
+  <div class="section" id="sec-results">
+    <!-- Key Metrics -->
+    <div class="card">
+      <div class="card-title"><span class="icon">🎯</span> 关键迁徙指标</div>
+      <div class="metrics-grid" id="keyMetrics"></div>
+      <div style="font-size:11px;color:var(--text-secondary);margin-top:6px;">
+        * 年化迁徙率 = 1 − (1 − 当期迁徙率)<sup>12/n</sup>，n = 分析区间月数，用于跨期可比
+      </div>
+    </div>
+
+    <!-- Dual Matrix -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📊</span> 迁徙率矩阵（<span id="matrixPeriodLabel"></span>汇总）</div>
+      <div class="stats-grid" id="resultStats"></div>
+      <div class="matrix-wrap" id="matrixWrap">
+        <div class="matrix-panel">
+          <h4>期初余额加权 — 金额（万元）</h4>
+          <table class="matrix-table" id="amountMatrix"><thead></thead><tbody></tbody></table>
+        </div>
+        <div class="matrix-panel">
+          <h4>期初余额加权 — 迁徙率（%）</h4>
+          <table class="matrix-table" id="rateMatrix"><thead></thead><tbody></tbody></table>
+        </div>
+      </div>
+      <div style="margin-top:8px;font-size:11px;color:var(--text-secondary);display:flex;gap:12px;flex-wrap:wrap;">
+        <span>🟢 &lt;5%</span><span>🟡 5-15%</span><span>🔴 &gt;15%</span>
+        <span style="color:#94a3b8;">灰斜体 = 逆向迁徙（关注→正常等）</span>
+      </div>
+    </div>
+
+    <!-- Multi-period Trend -->
+    <div class="card" id="trendCard" style="display:none;">
+      <div class="card-title"><span class="icon">📈</span> 多期趋势分析</div>
+      <div class="trend-chart" id="trendChart"></div>
+      <div class="trend-legend" id="trendLegend"></div>
+    </div>
+
+    <!-- Monthly Detail -->
+    <div class="card">
+      <div class="card-title"><span class="icon">📅</span> 各月迁徙矩阵明细</div>
+      <div id="monthlyDetails"></div>
+    </div>
+
+    <!-- Risk Analysis -->
+    <div class="card" id="analysisCard" style="display:none;">
+      <div class="card-title"><span class="icon">⚠️</span> 风险分析提示</div>
+      <div id="analysisContent"></div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn btn-outline" onclick="goToStep(2)">← 返回预览</button>
+      <button class="btn btn-primary" onclick="exportMatrix()">📥 导出迁徙率矩阵</button>
+      <button class="btn btn-success" onclick="exportFullReport()">📊 导出完整分析报告</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ============================================================
+// CONSTANTS
+// ============================================================
+const BUCKETS = [
+  { name:'正常', min:0, max:0 },
+  { name:'关注', min:1, max:30 },
+  { name:'次级', min:31, max:60 },
+  { name:'可疑', min:61, max:90 },
+  { name:'损失', min:91, max:Infinity }
+];
+const N = BUCKETS.length;        // 5
+const EXIT_COL = N;              // column index 5 = 结清/核销/转出
+const EXIT_NAME = '结清/核销/转出';
+const EXIT_TYPES = ['结清','核销','转出','退出','已结清','已核销','已转让'];
+
+const COL_ALIASES = {
+  month:    ['月份','期间','账期','年月','日期','统计月份','month','period','ym'],
+  loanId:   ['合同编号','合同号','借据号','贷款编号','借据编号','loan_id','contract_id','cid'],
+  customer: ['客户名称','客户','借款人','借款主体','customer','borrower','name'],
+  balance:  ['期初余额','余额','贷款余额','本金余额','账面余额','balance','amount','本金'],
+  endBalance:['期末余额','期末贷款余额','ending_balance','end_amount','期末本金'],
+  beginDays:['期初逾期天数','期初逾期','逾期天数(期初)','begin_overdue_days','start_overdue','begin_days'],
+  endDays:  ['期末逾期天数','期末逾期','逾期天数(期末)','end_overdue_days','end_days'],
+  exitStatus:['期末状态','贷款状态','状态','exit_status','status','end_status'],
+  beginClass:['期初五级分类','期初分类','期初风险分类','五级分类(期初)','begin_class','start_class'],
+  endClass:  ['期末五级分类','期末分类','期末风险分类','五级分类(期末)','end_class','final_class']
+};
+
+const METRIC_DEFS = [
+  { key:'downToWatch',  name:'下迁率',      desc:'正常→关注',    src:0, dst:[1],     level:'info' },
+  { key:'downToNPL',    name:'劣变率',      desc:'关注→次级+',  src:1, dst:[2,3,4], level:'warn' },
+  { key:'subWorsen',    name:'次级恶化率',  desc:'次级→可疑+',  src:2, dst:[3,4],   level:'warn' },
+  { key:'doubtToLoss',  name:'损失确认率',  desc:'可疑→损失',    src:3, dst:[4],     level:'danger' },
+  { key:'upgrade',      name:'上调率',      desc:'关注→正常',    src:1, dst:[0],     level:'info' },
+  { key:'nplDisposal',  name:'不良处置率',  desc:'不良→核销转出',src:[2,3,4], dst:[EXIT_COL], level:'info' },
+];
+
+// ============================================================
+// GLOBAL STATE
+// ============================================================
+let rawData = [], headers = [], colMap = {};
+let records = [];              // normalized records
+let beginMatrices = {};        // { month: [[5x6]] } 期初余额金额
+let endMatrices = {};          // { month: [[5x6]] } 期末余额金额
+let monthlyRates = {};         // { month: [[5x6]] } 期初加权率
+let endMonthlyRates = {};      // { month: [[5x6]] } 期末加权率
+let finalAmounts = null;       // 期初加权汇总金额
+let finalRates = null;         // 期初加权总迁徙率
+let finalAmountsEnd = null;    // 期末加权汇总金额
+let finalRatesEnd = null;      // 期末加权总迁徙率
+let keyMetrics = {};           // { metricKey: {begin:{current,annual}, end:{current,annual}} }
+let monthlyMetrics = {};       // { month: { metricKey: val } }
+let fileName = '';
+let numMonths = 0;
+
+// ============================================================
+// HELPERS
+// ============================================================
+function classify(days) {
+  days = Number(days);
+  if (isNaN(days)) return null;
+  for (let i = 0; i < N; i++) if (days >= BUCKETS[i].min && days <= BUCKETS[i].max) return i;
+  return N - 1;
+}
+// 从五级分类文字标签映射到分桶索引，支持简称和全称
+function classifyByLabel(label) {
+  if (!label) return null;
+  const s = String(label).trim();
+  for (let i = 0; i < N; i++) {
+    if (s === BUCKETS[i].name || s.startsWith(BUCKETS[i].name)) return i;
+  }
+  // 容错：处理常见变体
+  if (s.includes('正常') || s === '0') return 0;
+  if (s.includes('关注') || s === '1') return 1;
+  if (s.includes('次级') || s === '2') return 2;
+  if (s.includes('可疑') || s === '3') return 3;
+  if (s.includes('损失') || s === '4') return 4;
+  return null;
+}
+function createMatrix() { return Array.from({length:N}, () => Array(N+1).fill(0)); }
+function fmtPct(v) { if (v==null||isNaN(v)) return 'N/A'; return (v*100).toFixed(2)+'%'; }
+function fmtAmt(v) { if (v==null) return '-'; const w = v/10000; return w>=10000 ? (w/10000).toFixed(2)+'亿' : w.toFixed(2)+'万'; }
+function fmtNum(v) { if (v==null) return '-'; return Number(v).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function isExitStatus(s) {
+  if (!s) return false;
+  const sl = String(s).trim();
+  return EXIT_TYPES.some(t => sl.includes(t));
+}
+function isReverse(i,j) { return j < i; } // dest better than source
+
+// ============================================================
+// COLUMN DETECTION
+// ============================================================
+function detectColumns(headers) {
+  const map = {};
+  for (const [key, aliases] of Object.entries(COL_ALIASES)) {
+    for (const h of headers) {
+      const hl = h.trim().toLowerCase();
+      for (const a of aliases) { if (hl === a.toLowerCase()) { map[key] = h; break; } }
+      if (map[key]) break;
+    }
+  }
+  return map;
+}
+
+// ============================================================
+// NORMALIZE RECORDS
+// ============================================================
+function normalizeRecords(rawData, colMap) {
+  const records = [], skipped = [];
+  const hasBeginClass = !!colMap.beginClass;
+  const hasEndClass = !!colMap.endClass;
+
+  for (let i = 0; i < rawData.length; i++) {
+    const row = rawData[i];
+    const month = row[colMap.month], loanId = row[colMap.loanId];
+    const balance = parseFloat(row[colMap.balance]);
+
+    // 五级分类优先：若提供了分类列 → 直接用；否则回溯逾期天数
+    let beginBucket, endBucket;
+    if (hasBeginClass) {
+      const bc = row[colMap.beginClass];
+      beginBucket = classifyByLabel(bc);
+    } else {
+      const bd = parseFloat(row[colMap.beginDays]);
+      if (isNaN(bd)) { skipped.push({row:i+2, reason:'缺少期初逾期天数或期初五级分类'}); continue; }
+      beginBucket = classify(bd);
+    }
+
+    // 期末分类：先检查退出状态，再检查五级分类，最后回溯逾期天数
+    const exitRaw = colMap.exitStatus ? row[colMap.exitStatus] : '';
+    const exitType = isExitStatus(exitRaw) ? String(exitRaw).trim() : null;
+
+    if (exitType) {
+      endBucket = null; // 由 exitType 单独标记
+    } else if (hasEndClass) {
+      const ec = row[colMap.endClass];
+      endBucket = classifyByLabel(ec);
+    } else {
+      const ed = parseFloat(row[colMap.endDays]);
+      if (isNaN(ed)) { skipped.push({row:i+2, reason:'缺少期末逾期天数或期末五级分类'}); continue; }
+      endBucket = classify(ed);
+    }
+
+    if (!month || !loanId || isNaN(balance)) {
+      skipped.push({row:i+2, reason:'缺少必填字段或数值无效'}); continue;
+    }
+    if (balance < 0) { skipped.push({row:i+2, reason:'余额为负数'}); continue; }
+    if (beginBucket === null && !hasBeginClass) {
+      skipped.push({row:i+2, reason:'期初分类无法识别'}); continue;
+    }
+
+    const customer = colMap.customer ? (row[colMap.customer]||'') : '';
+    let monthStr = String(month).trim();
+    if (/^\d{6}$/.test(monthStr)) monthStr = monthStr.slice(0,4)+'-'+monthStr.slice(4);
+    else if (/^\d{4}\.\d{1,2}$/.test(monthStr)) monthStr = monthStr.replace('.','-').replace(/-(\d)$/,'-0$1');
+
+    // Store original classification labels for display
+    const beginClassLabel = hasBeginClass ? String(row[colMap.beginClass]||'').trim() : '';
+    const endClassLabel = hasEndClass ? String(row[colMap.endClass]||'').trim() : '';
+
+    // 期末余额：若提供则用于期末加权迁徙率；否则回退到期初余额
+    const endBalRaw = colMap.endBalance ? parseFloat(row[colMap.endBalance]) : NaN;
+    const endBalance = (!isNaN(endBalRaw) && endBalRaw >= 0) ? endBalRaw : null;
+
+    records.push({
+      month:monthStr, loanId:String(loanId).trim(), customer, balance,
+      endBalance: endBalance !== null ? endBalance : balance, // 无期末余额时默认=期初余额
+      hasEndBalance: endBalance !== null,
+      beginDays: hasBeginClass ? null : parseFloat(row[colMap.beginDays]),
+      endDays: (hasEndClass || exitType) ? null : parseFloat(row[colMap.endDays]),
+      beginBucket, endBucket, exitType,
+      beginClassLabel, endClassLabel, hasBeginClass, hasEndClass,
+      _row:i+2
+    });
+  }
+  return { records, skipped };
+}
+
+// ============================================================
+// MIGRATION CALCULATION
+// ============================================================
+function calculateMigration(records) {
+  // 双权重：期初余额矩阵 + 期末余额矩阵
+  const beginMatrices = {}, endMatrices = {};
+
+  for (const rec of records) {
+    if (rec.beginBucket === null) continue;
+    const destCol = rec.exitType ? EXIT_COL : (rec.endBucket !== null ? rec.endBucket : EXIT_COL);
+
+    // 期初余额加权
+    if (!beginMatrices[rec.month]) beginMatrices[rec.month] = createMatrix();
+    beginMatrices[rec.month][rec.beginBucket][destCol] += rec.balance;
+
+    // 期末余额加权
+    if (!endMatrices[rec.month]) endMatrices[rec.month] = createMatrix();
+    endMatrices[rec.month][rec.beginBucket][destCol] += rec.endBalance;
+  }
+
+  // 按月份计算迁徙率（用于月度明细）
+  const monthlyRates = {}, endMonthlyRates = {};
+  for (const [month, m] of Object.entries(beginMatrices)) {
+    monthlyRates[month] = m.map(row => {
+      const total = row.reduce((a,b)=>a+b,0);
+      if (total === 0) return row.map(()=>null);
+      return row.map(v => v/total);
+    });
+  }
+  for (const [month, m] of Object.entries(endMatrices)) {
+    endMonthlyRates[month] = m.map(row => {
+      const total = row.reduce((a,b)=>a+b,0);
+      if (total === 0) return row.map(()=>null);
+      return row.map(v => v/total);
+    });
+  }
+
+  // 汇总所有月份 → 总矩阵 → 计算总迁徙率
+  const sumBegin = createMatrix(), sumEnd = createMatrix();
+  for (const m of Object.values(beginMatrices)) for (let i=0;i<N;i++) for (let j=0;j<=N;j++) sumBegin[i][j] += m[i][j];
+  for (const m of Object.values(endMatrices)) for (let i=0;i<N;i++) for (let j=0;j<=N;j++) sumEnd[i][j] += m[i][j];
+
+  const calcRate = (mat) => mat.map(row => {
+    const total = row.reduce((a,b)=>a+b,0);
+    if (total === 0) return row.map(()=>null);
+    return row.map(v => v/total);
+  });
+
+  return {
+    monthlyRates, endMonthlyRates,
+    finalAmt: sumBegin, finalRt: calcRate(sumBegin),       // 期初加权
+    finalAmtEnd: sumEnd, finalRtEnd: calcRate(sumEnd),     // 期末加权
+    beginMatrices, endMatrices
+  };
+}
+
+// ============================================================
+// KEY METRICS
+// ============================================================
+function calcKeyMetrics(amounts) {
+  const metrics = {};
+  for (const def of METRIC_DEFS) {
+    const srcs = Array.isArray(def.src) ? def.src : [def.src];
+    let numerator = 0, denom = 0;
+    for (let si = 0; si < srcs.length; si++) {
+      const s = srcs[si];
+      for (const d of def.dst) {
+        numerator += amounts[s][d];
+      }
+      denom += amounts[s] ? amounts[s].reduce((a,b)=>a+b,0) : 0;
+    }
+    metrics[def.key] = { current: denom>0 ? numerator/denom : null, numerator, denom };
+  }
+  return metrics;
+}
+
+function calcDualKeyMetrics(amtBegin, amtEnd) {
+  const beginM = calcKeyMetrics(amtBegin);
+  const endM = calcKeyMetrics(amtEnd);
+  const result = {};
+  for (const k of Object.keys(beginM)) {
+    result[k] = { begin: beginM[k], end: endM[k] };
+  }
+  return result;
+}
+
+function calcMonthlyMetrics(matrices) {
+  const result = {};
+  for (const [month, amt] of Object.entries(matrices)) {
+    result[month] = calcKeyMetrics(amt);
+  }
+  return result;
+}
+
+function annualize(rate, n) {
+  if (rate===null||rate===undefined||n<=0) return null;
+  return 1 - Math.pow(1 - rate, 12/n);
+}
+
+// ============================================================
+// RISK ANALYSIS
+// ============================================================
+function analyzeRisks(dualMetrics, finalRates, numMonths) {
+  // dualMetrics has { metricKey: { begin: {...}, end: {...} } }
+  // For risk analysis, use begin-weighted metrics (primary)
+  const risks = [];
+  const getBegin = (k) => dualMetrics[k]?.begin;
+  const getEnd = (k) => dualMetrics[k]?.end;
+
+  const dw = getBegin('downToWatch'); if (dw && dw.current > 0.05) risks.push(`下迁率（正常→关注）为 ${fmtPct(dw.current)}，超过5%，需关注新增逾期趋势。`);
+  const dn = getBegin('downToNPL'); if (dn && dn.current > 0.10) risks.push(`劣变率（关注→次级+）为 ${fmtPct(dn.current)}，超过10%，资产质量存在下行压力。`);
+  const sw = getBegin('subWorsen'); if (sw && sw.current > 0.20) risks.push(`次级恶化率为 ${fmtPct(sw.current)}，超过20%，次级贷款向下迁徙速度较快。`);
+  const dl = getBegin('doubtToLoss'); if (dl && dl.current > 0.30) risks.push(`损失确认率（可疑→损失）达 ${fmtPct(dl.current)}，超过30%，可疑类贷款核销压力大。`);
+
+  // Check end vs begin divergence
+  if (dw && getEnd('downToWatch') && getEnd('downToWatch').current > dw.current + 0.03) {
+    risks.push(`期末加权下迁率（${fmtPct(getEnd('downToWatch').current)}）显著高于期初加权（${fmtPct(dw.current)}），提示期末敞口恶化程度高于存量。`);
+  }
+
+  if (numMonths >= 3 && dw) {
+    const ann = annualize(dw.current, numMonths);
+    if (ann > 0.08) risks.push(`年化下迁率 ${fmtPct(ann)}，超过8%，需按年化口径审慎评估拨备充足性。`);
+  }
+  if (risks.length === 0) risks.push('各项迁徙指标均在合理范围内，资产质量整体可控。');
+  return risks;
+}
+
+// ============================================================
+// RATE COLOR
+// ============================================================
+function rateCls(v) { if (v===null||v===undefined) return 'rate-na'; return v<0.05?'rate-low':v<=0.15?'rate-mid':'rate-high'; }
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function goToStep(n) {
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('visible'));
+  document.getElementById(['','sec-upload','sec-preview','sec-results'][n]).classList.add('visible');
+  const steps = document.querySelectorAll('#steps li');
+  steps.forEach((li,i)=>{ li.className=''; if(i+1<n) li.className='done'; if(i+1===n) li.className='active'; });
+}
+
+// ============================================================
+// FILE HANDLING
+// ============================================================
+document.getElementById('uploadZone').addEventListener('dragover',e=>{e.preventDefault();e.target.classList.add('dragover');});
+document.getElementById('uploadZone').addEventListener('dragleave',e=>{e.preventDefault();e.target.classList.remove('dragover');});
+document.getElementById('uploadZone').addEventListener('drop',e=>{
+  e.preventDefault(); e.target.classList.remove('dragover');
+  const f=e.dataTransfer.files[0]; if(f) processFile(f);
+});
+function handleFileSelect(e){ const f=e.target.files[0]; if(f) processFile(f); }
+
+function processFile(file){
+  fileName=file.name;
+  const r=new FileReader();
+  r.onload=function(e){
+    try{
+      const wb=XLSX.read(e.target.result,{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const json=XLSX.utils.sheet_to_json(ws,{defval:''});
+      if(!json.length){alert('Excel为空或无法解析');return;}
+      headers=Object.keys(json[0]); rawData=json; colMap=detectColumns(headers);
+      showPreview(); goToStep(2);
+    }catch(err){alert('解析失败：'+err.message); console.error(err);}
+  };
+  r.readAsArrayBuffer(file);
+}
+
+// ============================================================
+// PREVIEW
+// ============================================================
+function showPreview(){
+  const result=normalizeRecords(rawData,colMap); records=result.records;
+  const months=[...new Set(records.map(r=>r.month))].sort();
+  const loanCnt=[...new Set(records.map(r=>r.loanId))].length;
+  document.getElementById('previewStats').innerHTML=`
+    <div class="stat-item"><div class="num">${records.length}</div><div class="label">有效记录</div></div>
+    <div class="stat-item"><div class="num">${months.length}</div><div class="label">覆盖月份</div></div>
+    <div class="stat-item"><div class="num">${loanCnt}</div><div class="label">贷款笔数</div></div>
+    <div class="stat-item"><div class="num">${fmtNum(records.reduce((s,r)=>s+r.balance,0))}</div><div class="label">期初总余额</div></div>
+  `+(result.skipped.length?`<div class="warn-box" style="grid-column:1/-1;margin-top:4px;">⚠️ 跳过${result.skipped.length}条：${result.skipped.slice(0,3).map(s=>`第${s.row}行(${s.reason})`).join('，')}</div>`:'');
+
+  const mappingDiv=document.getElementById('mappingRows');
+  mappingDiv.innerHTML='';
+  const fields={month:'月份',loanId:'合同编号',customer:'客户名称(可选)',balance:'期初余额',endBalance:'期末余额(可选)',beginClass:'期初五级分类(可选)',beginDays:'期初逾期天数(可选)',endClass:'期末五级分类(可选)',endDays:'期末逾期天数(可选)',exitStatus:'期末状态(可选)'};
+  for(const [key,label] of Object.entries(fields)){
+    const isAuto=colMap[key]?'✅ 已识别':'';
+    const required=['month','loanId','balance'].includes(key);
+    const opts=['<option value="">-- '+(required?'请选择':'可选')+' --</option>'];
+    for(const h of headers){ const sel=colMap[key]===h?' selected':''; opts.push(`<option value="${h}"${sel}>${h}</option>`); }
+    mappingDiv.innerHTML+=`<div class="mapping-row"><label>${label}${required?' <span style="color:#dc2626">*</span>':''}：</label><select data-field="${key}" onchange="updateColMap(this)">${opts.join('')}</select><span class="auto">${isAuto}</span></div>`;
+  }
+
+  const preview=records.slice(0,50);
+  const thead=document.getElementById('previewTable').querySelector('thead tr');
+  const tbody=document.getElementById('previewTable').querySelector('tbody');
+  thead.innerHTML='<th>#</th><th>月份</th><th>合同编号</th><th>客户</th><th>期初余额</th><th>期末余额</th><th>期初分类</th><th>期末分类</th><th>期末状态</th><th>期末分桶</th>';
+  tbody.innerHTML=preview.map((r,i)=>{
+    const beginShow = r.hasBeginClass ? (r.beginClassLabel||'?') : (BUCKETS[r.beginBucket]?.name||'?');
+    const endShow = r.exitType ? (r.endClassLabel||EXIT_NAME) : (r.hasEndClass ? (r.endClassLabel||'?') : (BUCKETS[r.endBucket]?.name||'?'));
+    return `<tr><td>${i+1}</td><td>${r.month}</td><td>${r.loanId}</td><td>${r.customer}</td>
+    <td style="text-align:right">${fmtNum(r.balance)}</td>
+    <td style="text-align:right">${r.endBalance!==r.balance?fmtNum(r.endBalance):('<span style="color:#94a3b8">'+fmtNum(r.endBalance)+'</span>')}</td>
+    <td style="text-align:center">${beginShow}</td>
+    <td style="text-align:center">${r.exitType?r.exitType:(r.hasEndClass?r.endClassLabel:(r.endDays!==null?r.endDays:'—'))}</td>
+    <td style="text-align:center">${r.exitType||'—'}</td>
+    <td style="text-align:center">${r.exitType?EXIT_NAME:endShow}</td></tr>`;
+  }).join('');
+  document.getElementById('previewCount').textContent=`共 ${records.length} 条，显示前 ${preview.length} 条`;
+}
+function updateColMap(sel){ colMap[sel.dataset.field]=sel.value; showPreview(); }
+
+// ============================================================
+// CALCULATE & DISPLAY
+// ============================================================
+function calculateAndShow(){
+  const required=['month','loanId','balance'];
+  const missing=required.filter(k=>!colMap[k]);
+  // 必须至少有一组分类方式：五级分类 或 逾期天数
+  const hasBeginSrc = colMap.beginClass || colMap.beginDays;
+  const hasEndSrc = colMap.endClass || colMap.endDays || colMap.exitStatus;
+  if (!hasBeginSrc) missing.push('beginClass/beginDays');
+  if (!hasEndSrc) missing.push('endClass/endDays/exitStatus');
+  if(missing.length){alert('请完成所有必填列的映射：'+missing.join('、'));return;}
+
+  const result=normalizeRecords(rawData,colMap); records=result.records;
+  if(!records.length){alert('没有有效数据。');return;}
+
+  const calc=calculateMigration(records);
+  beginMatrices=calc.beginMatrices; endMatrices=calc.endMatrices;
+  monthlyRates=calc.monthlyRates; endMonthlyRates=calc.endMonthlyRates;
+  finalAmounts=calc.finalAmt; finalRates=calc.finalRt;
+  finalAmountsEnd=calc.finalAmtEnd; finalRatesEnd=calc.finalRtEnd;
+  numMonths=Object.keys(beginMatrices).length;
+
+  // Key metrics from dual-weighted data
+  keyMetrics=calcDualKeyMetrics(finalAmounts, finalAmountsEnd);
+  monthlyMetrics=calcMonthlyMetrics(beginMatrices);
+
+  const months=Object.keys(beginMatrices).sort();
+  document.getElementById('matrixPeriodLabel').textContent=numMonths+'个月';
+
+  // Stats
+  document.getElementById('resultStats').innerHTML=`
+    <div class="stat-item"><div class="num">${records.length}</div><div class="label">参与记录</div></div>
+    <div class="stat-item"><div class="num">${numMonths}</div><div class="label">覆盖月份</div></div>
+    <div class="stat-item"><div class="num">${[...new Set(records.map(r=>r.loanId))].length}</div><div class="label">贷款笔数</div></div>
+    <div class="stat-item"><div class="num">${fmtNum(records.reduce((s,r)=>s+r.balance,0))}</div><div class="label">期初总余额</div></div>
+    ${finalAmountsEnd ? `<div class="stat-item"><div class="num">${fmtNum(records.reduce((s,r)=>s+r.endBalance,0))}</div><div class="label">期末总余额</div></div>` : ''}
+  `+(numMonths<12?`<div class="warn-box" style="grid-column:1/-1;margin-top:4px;">⚠️ 仅覆盖 ${numMonths} 个月，年化折算基于 n=${numMonths}；建议使用完整12个月数据。</div>`:'');
+
+  // Key metrics panel — 期初加权 | 期末加权
+  const metricsDiv=document.getElementById('keyMetrics');
+  metricsDiv.innerHTML=METRIC_DEFS.map(def=>{
+    const dual=keyMetrics[def.key];
+    const m=dual.begin; const me=dual.end;
+    const ann=m.current!==null?annualize(m.current,numMonths):null;
+    const cls=def.level==='warn'?'warn':def.level==='danger'?'danger':'';
+    const endDiff = (me.current!==null && m.current!==null) ? (me.current - m.current) : null;
+    const diffStr = endDiff!==null ? (endDiff>0.001?' <span style="color:#dc2626;font-size:11px">▲'+fmtPct(endDiff)+'</span>':endDiff<-0.001?' <span style="color:#10b981;font-size:11px">▼'+fmtPct(Math.abs(endDiff))+'</span>':'') : '';
+    return `<div class="metric-item ${cls}">
+      <div class="metric-name">${def.name}（${def.desc}）</div>
+      <div class="metric-val">${fmtPct(m.current)}${diffStr}</div>
+      <div class="metric-annual">年化：${fmtPct(ann)} | 期末加权：${fmtPct(me.current)}</div>
+      <div class="metric-formula">期初分母：${fmtAmt(m.denom)} | 期末分母：${fmtAmt(me.denom)}</div>
+    </div>`;
+  }).join('');
+
+  // Build matrix HTML helper
+  const buildMatrixTable = (amounts, rates, label) => {
+    let html=`<div class="matrix-panel"><h4>${label} — 金额矩阵（万元）</h4><table class="matrix-table"><thead><tr><th>期初\\期末</th>${BUCKETS.map(b=>`<th>${b.name}</th>`).join('')}<th class="exit-col">${EXIT_NAME}</th><th class="total-col">合计</th></tr></thead><tbody>`;
+    for(let i=0;i<N;i++){
+      html+=`<tr><th>${BUCKETS[i].name}</th>`;
+      let rs=0;
+      for(let j=0;j<=N;j++){ const v=amounts[i][j]; rs+=(v||0); if(isReverse(i,j)&&!v) html+=`<td class="rev">—</td>`; else html+=`<td class="${j===N?'exit-col':''}">${v?fmtAmt(v):'—'}</td>`; }
+      html+=`<td class="total-col">${fmtAmt(rs)}</td></tr>`;
+    }
+    html+=`</tbody></table></div><div class="matrix-panel"><h4>${label} — 迁徙率矩阵（%）</h4><table class="matrix-table"><thead><tr><th>期初\\期末</th>${BUCKETS.map(b=>`<th>${b.name}</th>`).join('')}<th class="exit-col">${EXIT_NAME}</th><th class="total-col">合计</th></tr></thead><tbody>`;
+    for(let i=0;i<N;i++){
+      html+=`<tr><th>${BUCKETS[i].name}</th>`; let rs=0;
+      for(let j=0;j<=N;j++){ const v=rates[i][j]; if(v!==null) rs+=v; if(isReverse(i,j)&&(v===null||v===0)) html+=`<td class="rev">—</td>`; else if(v===null) html+=`<td class="rate-na">—</td>`; else html+=`<td class="${j===N?'exit-col':''} ${rateCls(v)}">${fmtPct(v)}</td>`; }
+      html+=`<td class="total-col">${rs>0?fmtPct(rs):'N/A'}</td></tr>`;
+    }
+    html+=`</tbody></table></div>`;
+    return html;
+  };
+
+  // Dual matrix display: 期初加权 | 期末加权
+  const matrixWrap = document.getElementById('matrixWrap');
+  matrixWrap.innerHTML = buildMatrixTable(finalAmounts, finalRates, '期初余额加权');
+  // Append end-weighted matrix if different from begin-weighted
+  const hasEndDiff = finalAmountsEnd && finalAmountsEnd.some((row,i) => row.some((v,j) => Math.abs(v - (finalAmounts[i][j]||0)) > 0.01));
+  if (hasEndDiff) {
+    matrixWrap.innerHTML += '<hr style="margin:16px 0;border-color:var(--border);grid-column:1/-1">' + buildMatrixTable(finalAmountsEnd, finalRatesEnd, '期末余额加权');
+  }
+
+  // Trend chart
+  if(numMonths>=2){
+    document.getElementById('trendCard').style.display='block';
+    renderTrendChart(months);
+  } else {
+    document.getElementById('trendCard').style.display='none';
+  }
+
+  // Monthly details
+  const detailsDiv=document.getElementById('monthlyDetails');
+  detailsDiv.innerHTML=months.map(m=>{
+    const rt=monthlyRates[m];
+    const amt=beginMatrices[m];
+    let html=`<div class="collapse-header" onclick="toggleCollapse(this)"><span class="arrow">▶</span> ${m}</div><div class="collapse-body"><div class="matrix-wrap"><div class="matrix-panel"><h4>金额（万元）</h4><table class="matrix-table"><thead><tr><th>\\</th>${BUCKETS.map(b=>`<th>${b.name}</th>`).join('')}<th class="exit-col">退出</th></tr></thead><tbody>`;
+    for(let i=0;i<N;i++){
+      html+=`<tr><th>${BUCKETS[i].name}</th>`;
+      for(let j=0;j<=N;j++){
+        const v=amt[i][j];
+        if(isReverse(i,j)&&!v) html+=`<td class="rev">—</td>`;
+        else html+=`<td>${v?fmtAmt(v):'—'}</td>`;
+      }
+      html+='</tr>';
+    }
+    html+=`</tbody></table></div><div class="matrix-panel"><h4>迁徙率（%）</h4><table class="matrix-table"><thead><tr><th>\\</th>${BUCKETS.map(b=>`<th>${b.name}</th>`).join('')}<th class="exit-col">退出</th></tr></thead><tbody>`;
+    for(let i=0;i<N;i++){
+      html+=`<tr><th>${BUCKETS[i].name}</th>`;
+      for(let j=0;j<=N;j++){
+        const v=rt[i][j];
+        if(isReverse(i,j)&&(v===null||v===0)) html+=`<td class="rev">—</td>`;
+        else if(v===null) html+=`<td class="rate-na">—</td>`;
+        else html+=`<td class="${rateCls(v)}">${fmtPct(v)}</td>`;
+      }
+      html+='</tr>';
+    }
+    html+=`</tbody></table></div></div></div>`;
+    return html;
+  }).join('');
+
+  // Risk analysis
+  const risks=analyzeRisks(keyMetrics,finalRates,numMonths);
+  document.getElementById('analysisCard').style.display='block';
+  document.getElementById('analysisContent').innerHTML=risks.map((r,i)=>`<div style="padding:5px 0;border-bottom:1px solid var(--border);font-size:12px;">${i+1}. ${r}</div>`).join('');
+
+  goToStep(3);
+}
+
+// ============================================================
+// TREND CHART (SVG)
+// ============================================================
+function renderTrendChart(months){
+  const chartKeys=['downToWatch','downToNPL','subWorsen','doubtToLoss'];
+  const colors=['#1a56db','#f59e0b','#dc2626','#9333ea'];
+  const labels=chartKeys.map(k=>METRIC_DEFS.find(d=>d.key===k)?.name||k);
+
+  const w=900, h=240, padL=50, padR=20, padT=20, padB=40;
+  const pw=w-padL-padR, ph=h-padT-padB;
+
+  // Find max value for y scale
+  let maxY=0;
+  for(const k of chartKeys){
+    for(const m of months){
+      const v=monthlyMetrics[m]?.[k]?.current; if(v!=null&&v>maxY) maxY=v;
+    }
+  }
+  maxY=Math.ceil(maxY*100)/100;
+  if(maxY===0) maxY=0.1;
+
+  const yScale=ph/maxY;
+  const xStep=months.length>1?pw/(months.length-1):pw;
+
+  let svg=`<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:100%;">`;
+  // Grid lines
+  for(let i=0;i<=4;i++){
+    const yv=(maxY/4)*i;
+    const y=padT+ph-yv*yScale;
+    svg+=`<line x1="${padL}" y1="${y}" x2="${w-padR}" y2="${y}" stroke="#e2e8f0" stroke-width="1"/>`;
+    svg+=`<text x="${padL-6}" y="${y+4}" text-anchor="end" font-size="10" fill="#94a3b8">${(yv*100).toFixed(1)}%</text>`;
+  }
+
+  // Lines
+  for(let ci=0;ci<chartKeys.length;ci++){
+    const k=chartKeys[ci], c=colors[ci];
+    const pts=[];
+    for(let mi=0;mi<months.length;mi++){
+      const v=monthlyMetrics[months[mi]]?.[k]?.current;
+      if(v!=null) pts.push({x:padL+mi*xStep, y:padT+ph-v*yScale, v});
+    }
+    if(pts.length<2) continue;
+    // Line
+    let d=`M${pts[0].x},${pts[0].y}`;
+    for(let pi=1;pi<pts.length;pi++) d+=` L${pts[pi].x},${pts[pi].y}`;
+    svg+=`<path d="${d}" stroke="${c}" stroke-width="2" fill="none"/>`;
+    // Dots & labels for last point
+    for(let pi=0;pi<pts.length;pi++){
+      svg+=`<circle cx="${pts[pi].x}" cy="${pts[pi].y}" r="3" fill="${c}"/>`;
+    }
+    // Label on last point
+    const last=pts[pts.length-1];
+    svg+=`<text x="${last.x+4}" y="${last.y-6}" font-size="9" fill="${c}">${labels[ci]} ${(last.v*100).toFixed(2)}%</text>`;
+  }
+
+  // X labels
+  for(let mi=0;mi<months.length;mi++){
+    svg+=`<text x="${padL+mi*xStep}" y="${h-padB+16}" text-anchor="middle" font-size="9" fill="#64748b">${months[mi].slice(2)}</text>`;
+  }
+
+  svg+=`</svg>`;
+  document.getElementById('trendChart').innerHTML=svg;
+  document.getElementById('trendLegend').innerHTML=labels.map((l,i)=>`<span><span class="dot" style="background:${colors[i]}"></span>${l}</span>`).join('');
+}
+
+// ============================================================
+// COLLAPSE
+// ============================================================
+function toggleCollapse(h){ h.classList.toggle('open'); h.nextElementSibling.classList.toggle('open'); }
+
+// ============================================================
+// TEMPLATE
+// ============================================================
+function downloadTemplate(){
+  const wb=XLSX.utils.book_new();
+  const data=[
+    {月份:'2025-01',合同编号:'JK001',客户名称:'示例客户A',期初余额:10000000,期末余额:10000000,'期初五级分类':'正常','期末五级分类':'正常',期初逾期天数:0,期末逾期天数:0,期末状态:''},
+    {月份:'2025-01',合同编号:'JK002',客户名称:'示例客户B',期初余额:5000000,期末余额:3000000,'期初五级分类':'关注','期末五级分类':'正常',期初逾期天数:15,期末逾期天数:0,期末状态:''},
+    {月份:'2025-01',合同编号:'JK003',客户名称:'示例客户C',期初余额:3000000,期末余额:3000000,'期初五级分类':'次级','期末五级分类':'次级',期初逾期天数:45,期末逾期天数:60,期末状态:''},
+    {月份:'2025-01',合同编号:'JK004',客户名称:'示例客户D',期初余额:2000000,期末余额:2000000,'期初五级分类':'正常','期末五级分类':'关注',期初逾期天数:0,期末逾期天数:10,期末状态:''},
+    {月份:'2025-01',合同编号:'JK005',客户名称:'示例客户E',期初余额:8000000,期末余额:8000000,'期初五级分类':'可疑','期末五级分类':'损失',期初逾期天数:75,期末逾期天数:95,期末状态:''},
+    {月份:'2025-01',合同编号:'JK006',客户名称:'示例客户F',期初余额:1500000,期末余额:0,'期初五级分类':'正常','期末五级分类':'',期初逾期天数:0,期末逾期天数:0,期末状态:'结清'},
+    {月份:'2025-02',合同编号:'JK001',客户名称:'示例客户A',期初余额:10000000,期末余额:10000000,'期初五级分类':'正常','期末五级分类':'正常',期初逾期天数:0,期末逾期天数:0,期末状态:''},
+    {月份:'2025-02',合同编号:'JK002',客户名称:'示例客户B',期初余额:3000000,期末余额:2500000,'期初五级分类':'正常','期末五级分类':'关注',期初逾期天数:0,期末逾期天数:5,期末状态:''},
+    {月份:'2025-02',合同编号:'JK003',客户名称:'示例客户C',期初余额:3000000,期末余额:3000000,'期初五级分类':'次级','期末五级分类':'可疑',期初逾期天数:60,期末逾期天数:75,期末状态:''},
+    {月份:'2025-02',合同编号:'JK004',客户名称:'示例客户D',期初余额:2000000,期末余额:2000000,'期初五级分类':'关注','期末五级分类':'关注',期初逾期天数:10,期末逾期天数:25,期末状态:''},
+    {月份:'2025-02',合同编号:'JK005',客户名称:'示例客户E',期初余额:8000000,期末余额:8000000,'期初五级分类':'损失','期末五级分类':'损失',期初逾期天数:95,期末逾期天数:120,期末状态:''},
+    {月份:'2025-02',合同编号:'JK006',客户名称:'示例客户F',期初余额:0,期末余额:0,'期初五级分类':'正常','期末五级分类':'',期初逾期天数:0,期末逾期天数:0,期末状态:'已核销'},
+  ];
+  const ws=XLSX.utils.json_to_sheet(data);
+  ws['!cols']=Array(11).fill({wch:14});
+  XLSX.utils.book_append_sheet(wb,ws,'贷款台账');
+  XLSX.writeFile(wb,'迁徙率举证_数据模板.xlsx');
+}
+
+// ============================================================
+// EXPORT MATRIX
+// ============================================================
+function exportMatrix(){
+  if(!finalRates){alert('请先完成计算。');return;}
+  const wb=XLSX.utils.book_new();
+
+  // Amount matrix
+  const amtData=[['期初\\期末',...BUCKETS.map(b=>b.name),EXIT_NAME,'合计']];
+  for(let i=0;i<N;i++){
+    const row=[BUCKETS[i].name];
+    let rs=0;
+    for(let j=0;j<=N;j++){ const v=finalAmounts[i][j]; rs+=(v||0); row.push(v?+(v/10000).toFixed(2):null); }
+    row.push(+(rs/10000).toFixed(2)); amtData.push(row);
+  }
+  const wsAmt=XLSX.utils.aoa_to_sheet(amtData);
+  XLSX.utils.book_append_sheet(wb,wsAmt,'金额矩阵(万元)');
+
+  // Rate matrix
+  const rtData=[['期初\\期末',...BUCKETS.map(b=>b.name),EXIT_NAME,'合计']];
+  for(let i=0;i<N;i++){
+    const row=[BUCKETS[i].name]; let rs=0;
+    for(let j=0;j<=N;j++){ const v=finalRates[i][j]; if(v!=null)rs+=v; row.push(v!=null?+(v*100).toFixed(2):(isReverse(i,j)?'—':null)); }
+    row.push(+(rs*100).toFixed(2)); rtData.push(row);
+  }
+  const wsRt=XLSX.utils.aoa_to_sheet(rtData);
+  XLSX.utils.book_append_sheet(wb,wsRt,'迁徙率矩阵(%)');
+
+  // Key metrics
+  const metData=[['指标','当期迁徙率','年化迁徙率','计算公式']];
+  for(const def of METRIC_DEFS){
+    const m=keyMetrics[def.key];
+    metData.push([`${def.name}（${def.desc}）`,m.current!=null?+(m.current*100).toFixed(2)+'%':'N/A',annualize(m.current,numMonths)!=null?+(annualize(m.current,numMonths)*100).toFixed(2)+'%':'N/A',`${def.desc} / 有效期初余额`]);
+  }
+  const wsMet=XLSX.utils.aoa_to_sheet(metData);
+  XLSX.utils.book_append_sheet(wb,wsMet,'关键指标');
+
+  // Monthly sheets
+  for(const month of Object.keys(monthlyRates).sort()){
+    const sn=month.replace(/-/g,'').slice(0,31);
+    const md=[['期初\\期末',...BUCKETS.map(b=>b.name),EXIT_NAME]];
+    for(let i=0;i<N;i++){
+      const row=[BUCKETS[i].name];
+      for(let j=0;j<=N;j++){ const v=monthlyRates[month][i][j]; row.push(v!=null?+(v*100).toFixed(2):(isReverse(i,j)?'—':null)); }
+      md.push(row);
+    }
+    const ws=XLSX.utils.aoa_to_sheet(md);
+    XLSX.utils.book_append_sheet(wb,ws,sn);
+  }
+
+  XLSX.writeFile(wb,'迁徙率举证_矩阵.xlsx');
+}
+
+// ============================================================
+// EXPORT FULL REPORT
+// ============================================================
+function exportFullReport(){
+  if(!finalRates){alert('请先完成计算。');return;}
+  const wb=XLSX.utils.book_new();
+  const months=Object.keys(monthlyRates).sort();
+
+  // Sheet 1: Report
+  const sumData=[['贷款迁徙率举证分析报告'],[''],['生成日期',new Date().toLocaleDateString('zh-CN')],['数据来源',fileName],['覆盖月份',months.join('、')+`（共${numMonths}个月）`],['总记录数',records.length],['贷款笔数',[...new Set(records.map(r=>r.loanId))].length],['总期初余额',records.reduce((s,r)=>s+r.balance,0)],['']];
+
+  sumData.push(['一、关键迁徙指标']);
+  sumData.push(['指标','当期迁徙率','年化迁徙率']);
+  for(const def of METRIC_DEFS){
+    const m=keyMetrics[def.key];
+    sumData.push([`${def.name}（${def.desc}）`,fmtPct(m.current),fmtPct(annualize(m.current,numMonths))]);
+  }
+  sumData.push(['']);
+  sumData.push(['二、迁徙率矩阵（'+numMonths+'个月平均）']);
+  sumData.push(['期初\\期末',...BUCKETS.map(b=>b.name),EXIT_NAME]);
+  for(let i=0;i<N;i++){
+    const row=[BUCKETS[i].name];
+    for(let j=0;j<=N;j++){ const v=finalRates[i][j]; row.push(v!=null?+(v*100).toFixed(2)+'%':(isReverse(i,j)?'—':'N/A')); }
+    sumData.push(row);
+  }
+  sumData.push(['']);
+  sumData.push(['三、多期趋势']);
+  sumData.push(['月份',...METRIC_DEFS.slice(0,4).map(d=>d.name)]);
+  for(const m of months){
+    const row=[m];
+    for(const d of METRIC_DEFS.slice(0,4)){ row.push(fmtPct(monthlyMetrics[m]?.[d.key]?.current)); }
+    sumData.push(row);
+  }
+  sumData.push(['']);
+  sumData.push(['四、风险分析']);
+  analyzeRisks(keyMetrics,finalRates,numMonths).forEach((r,i)=>sumData.push([`${i+1}. ${r}`]));
+
+  const ws1=XLSX.utils.aoa_to_sheet(sumData); ws1['!cols']=[{wch:22},{wch:14},{wch:14},{wch:14},{wch:14},{wch:14},{wch:18}];
+  XLSX.utils.book_append_sheet(wb,ws1,'分析报告');
+
+  // Matrix + monthly sheets (same as exportMatrix)
+  const amtData=[['期初\\期末',...BUCKETS.map(b=>b.name),EXIT_NAME,'合计']];
+  for(let i=0;i<N;i++){ const row=[BUCKETS[i].name]; let rs=0; for(let j=0;j<=N;j++){ const v=finalAmounts[i][j]; rs+=(v||0); row.push(v?+(v/10000).toFixed(2):null); } row.push(+(rs/10000).toFixed(2)); amtData.push(row); }
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(amtData),'金额矩阵(万元)');
+
+  const rtData=[['期初\\期末',...BUCKETS.map(b=>b.name),EXIT_NAME,'合计']];
+  for(let i=0;i<N;i++){ const row=[BUCKETS[i].name]; let rs=0; for(let j=0;j<=N;j++){ const v=finalRates[i][j]; if(v!=null)rs+=v; row.push(v!=null?+(v*100).toFixed(2):(isReverse(i,j)?'—':null)); } row.push(+(rs*100).toFixed(2)); rtData.push(row); }
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rtData),'迁徙率矩阵(%)');
+
+  for(const month of months){
+    const sn=month.replace(/-/g,'').slice(0,31);
+    const md=[['期初\\期末',...BUCKETS.map(b=>b.name),EXIT_NAME]];
+    for(let i=0;i<N;i++){ const row=[BUCKETS[i].name]; for(let j=0;j<=N;j++){ const v=monthlyRates[month][i][j]; row.push(v!=null?+(v*100).toFixed(2):(isReverse(i,j)?'—':null)); } md.push(row); }
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(md),sn);
+  }
+
+  // Raw data sample
+  const rawExp=records.slice(0,2000).map(r=>({
+    '月份':r.month,'合同编号':r.loanId,'客户名称':r.customer,'期初余额':r.balance,
+    '期初五级分类':r.beginClassLabel||(BUCKETS[r.beginBucket]?.name||''),
+    '期末五级分类':r.exitType?r.exitType:(r.endClassLabel||(BUCKETS[r.endBucket]?.name||'')),
+    '期初逾期天数':r.beginDays,'期末逾期天数':r.exitType?'':r.endDays,'期末状态':r.exitType||'',
+    '期初分桶':BUCKETS[r.beginBucket]?.name||'','期末分桶':r.exitType?EXIT_NAME:(BUCKETS[r.endBucket]?.name||'')
+  }));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rawExp),'原始数据');
+
+  XLSX.writeFile(wb,'迁徙率举证_完整报告.xlsx');
+}
+
+console.log('✅ 贷款迁徙率举证工具 v2 已就绪');
+</script>
+</body>
+</html>
